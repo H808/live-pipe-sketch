@@ -312,11 +312,11 @@ function side(){const p=$('pane');if(!sideOpen)return;
   p.innerHTML=h;
  } else if(tab==='laser'){
   p.innerHTML=`<h3>Laser</h3><p class="muted">${navigator.bluetooth?'This browser can use Bluetooth. Tap Connect, then pick L7 in the list.':'This browser has no Bluetooth. On the iPad, open this page in the Bluefy app. You can still type lengths here.'}</p>
-  <div class="btns"><button id="lc" class="go">${dev?'Reconnect':'Connect'}</button><button id="ld"${dev?'':' disabled'}>Disconnect</button></div>
+  <div class="btns"><button id="lc" class="go">${dev?'Reconnect':'Connect'}</button><button id="la">Show all devices</button><button id="ld"${dev?'':' disabled'}>Disconnect</button></div><p class="muted">If Connect fails, try Show all devices and pick L7-101075.</p>
   <h3>Raw laser lines</h3><div class="raw" id="rawb">${esc(rawLog.join('\n'))||'Nothing yet.'}</div>
   <h3>Practice without the laser</h3><p class="muted">These buttons act like a laser shot.</p>
   <div class="btns"><button data-fake="DI">Fake direct shot</button><button data-fake="SP">Fake 3D shot</button><button data-fake="RT">Fake live line</button></div>`;
-  for(const b of p.querySelectorAll('button')){b.onclick=ev=>{ev.stopPropagation();if(b.id==='lc')connect();else if(b.id==='ld')disconnect();else if(b.dataset.fake)fake(b.dataset.fake)}}
+  for(const b of p.querySelectorAll('button')){b.onclick=ev=>{ev.stopPropagation();if(b.id==='lc')connect(false);else if(b.id==='la')connect(true);else if(b.id==='ld')disconnect();else if(b.dataset.fake)fake(b.dataset.fake)}}
  } else {
   const list=Object.values(store.sk).sort((a,b)=>b.updated-a.updated);
   p.innerHTML=`<h3>Sketches</h3><p class="muted">${db?(dbState==='offline'?'Saved on this iPad. Will save to Claude when online.':'Saved on this iPad and in Claude.'):'Saved on this iPad.'}</p><div class="btns"><button id="skn" class="go">New sketch</button><button id="skr">Rename</button></div>`+
@@ -326,7 +326,7 @@ $('pane').addEventListener('click',e=>{const t=e.target.closest('button,.row');i
  if(t.id==='copy')return copyList();
  if(t.dataset.len){const g=S.legs.find(x=>x.id===t.dataset.len);sel=g.id;openPad(g);return}
  if(t.dataset.g&&t.classList.contains('row')){sel=t.dataset.g;render();return}
- if(t.id==='lc')return connect();
+ if(t.id==='lc')return connect(false);
  if(t.id==='ld')return disconnect();
  if(t.dataset.fake)return fake(t.dataset.fake);
  if(t.id==='skn'){S.updated=Date.now();persist();const b=blank('Sketch '+today());store.sk[b.id]=b;store.cur=b.id;S=b;undoS=[];redoS=[];pending=null;commit();fit();return}
@@ -430,7 +430,7 @@ $('unit').onclick=()=>{store.unit=store.unit==='ftin'?'in':'ftin';$('unit').text
 $('unit').textContent=store.unit==='ftin'?'ft-in':'in';
 function toggleSide(){sideOpen=!sideOpen;$('side').hidden=!sideOpen;$('sideb').classList.toggle('on',sideOpen);side()}
 $('sideb').onclick=toggleSide;$('sideb').classList.add('on');
-$('laser').onclick=()=>{if(!sideOpen)toggleSide();tab='laser';side();if(!dev&&navigator.bluetooth)connect()};
+$('laser').onclick=()=>{if(!sideOpen)toggleSide();tab='laser';side();if(!dev&&navigator.bluetooth)connect(false)};
 
 // ---------- Bluetooth (listen only; never writes to the laser) ----------
 let dev=null,chr=null,want=false,buf='',rawLog=[],retry=0,rT=null;
@@ -441,20 +441,24 @@ function onLine(line){line=line.trim();if(!line)return;logRaw(line);const r=pars
  else if(r.code==='RT'){$('live').textContent='live '+fmt(r.len)}
  else if(r.code==='ZA'){$('live').textContent='Z '+fmt(r.len)}}
 function onData(e){const v=e.target.value;buf+=new TextDecoder().decode(v.buffer.slice(v.byteOffset,v.byteOffset+v.byteLength));const parts=buf.split(/\r?\n|\r/);buf=parts.pop();parts.forEach(onLine);if(buf.length>200)buf=''}
-async function connect(){
+const SVC='0000fff0-0000-1000-8000-00805f9b34fb',CHR='0000fff1-0000-1000-8000-00805f9b34fb';
+function errText(e){try{if(e==null)return'(empty)';if(typeof e==='string')return e;return[e.name,e.message,e.code,String(e),JSON.stringify(e)].filter(x=>x&&x!=='{}'&&x!=='undefined').join(' | ')||'(no text)'}catch(x){return'(unreadable)'}}
+async function connect(all){
  if(!navigator.bluetooth){lstat('off','No Bluetooth here');tab='laser';side();return}
  logRaw('[step] asking for the laser list');lstat('wait','Asking…');let answered=false;
  setTimeout(()=>{if(!answered){logRaw('[step] no answer after 8 s');lstat('off','No answer')}},8000);
- try{dev=await navigator.bluetooth.requestDevice({filters:[{namePrefix:'L7'}],optionalServices:[0xfff0]});answered=true;logRaw('[step] picked '+(dev.name||'device'));
-  dev.addEventListener('gattserverdisconnected',onDrop);want=true;await link()}
- catch(e){answered=true;logRaw('[error] '+e.name+': '+(e.message||''));lstat('off',e.name==='NotFoundError'?'No laser picked':'Laser error');if(!chr)dev=null;side()}}
+ const opts=all?{acceptAllDevices:true,optionalServices:[SVC]}:{filters:[{namePrefix:'L7'}],optionalServices:[SVC]};
+ logRaw('[step] mode: '+(all?'show all devices':'L7 only'));
+ try{dev=await navigator.bluetooth.requestDevice(opts);answered=true;logRaw('[step] picked '+(dev.name||'device'));
+  dev.addEventListener('gattserverdisconnected',()=>onDrop());want=true;await link()}
+ catch(e){answered=true;logRaw('[error] '+errText(e));try{navigator.bluetooth.getAvailability?.().then(a=>logRaw('[step] Bluetooth available: '+a),()=>{})}catch(x){}lstat('off',e&&e.name==='NotFoundError'?'No laser picked':'Laser error');if(!chr)dev=null;side()}}
 async function link(){clearTimeout(rT);lstat('wait','Connecting…');logRaw('[step] connecting');
- const srv=await dev.gatt.connect();const sv=await srv.getPrimaryService(0xfff0);
- try{chr=await sv.getCharacteristic(0xfff1)}catch(e){const cs=await sv.getCharacteristics();chr=cs.find(c=>c.properties.notify)}
+ const srv=await dev.gatt.connect();logRaw('[step] link made, finding channel');const sv=await srv.getPrimaryService(SVC);
+ try{chr=await sv.getCharacteristic(CHR)}catch(e){const cs=await sv.getCharacteristics();chr=cs.find(c=>c.properties.notify)}
  if(!chr)throw new Error('no notify channel');
- chr.addEventListener('characteristicvaluechanged',onData);await chr.startNotifications();retry=0;lstat('on','Laser on');side()}
-function onDrop(){chr=null;if(!want){lstat('off','Laser off');return}lstat('wait','Reconnecting…');
- const d=Math.min(1000*2**retry,8000);retry++;rT=setTimeout(()=>link().catch(()=>onDrop()),d)}
+ chr.addEventListener('characteristicvaluechanged',onData);await chr.startNotifications();retry=0;lstat('on','Laser on');logRaw('[step] listening. Shoot now.');side()}
+function onDrop(e){if(e&&e.message)logRaw('[error] '+errText(e));chr=null;if(!want){lstat('off','Laser off');return}lstat('wait','Reconnecting…');
+ const d=Math.min(1000*2**retry,8000);retry++;rT=setTimeout(()=>link().catch(x=>onDrop(x)),d)}
 function disconnect(){want=false;clearTimeout(rT);try{dev?.gatt?.disconnect()}catch(e){}dev=null;chr=null;lstat('off','Laser off');side()}
 function fake(code){if(code==='RT'){onLine('RT:'+(40+Math.random()*200).toFixed(1)+':in');return}onLine(code+':'+(12+Math.random()*180).toFixed(1)+':in')}
 
