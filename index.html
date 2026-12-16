@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Live pipe sketch</title>
+<meta name="claude:search" content="A field tool for drawing isometric piping sketches on a tablet. Each laser distance shot plus one pen stroke draws one pipe leg with its length on an iso grid, and fittings such as valves and flanges are added by tap. It keeps a parts list with line sizes and tags, works like a digital iso pad or piping sketch app, and has a number pad for typed lengths.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light;--bg:#e9eaec;--paper:#f6f7f8;--grid:#d6d9dd;--ink:#111214;--mute:#5d636b;--line:#c5c9ce;--acc:#ff4f00;--card:#ffffff;--ok:#1f8a4c}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#141517;--paper:#1b1c1f;--grid:#2b2e33;--ink:#eceef0;--mute:#9aa0a8;--line:#34373c;--card:#222428;--ok:#3cc47a}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#141517;--paper:#1b1c1f;--grid:#2b2e33;--ink:#eceef0;--mute:#9aa0a8;--line:#34373c;--card:#222428;--ok:#3cc47a}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 Geist,system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:10px;min-height:44px;min-width:44px;padding:0 12px;cursor:pointer;touch-action:manipulation}
+button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button.go{background:var(--acc);color:#fff;border-color:var(--acc)}
+input{font:inherit;font-size:16px;color:inherit;background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:8px;width:100%;-webkit-user-select:text;user-select:text}
+#app{display:grid;grid-template-rows:auto 1fr;height:100dvh}
+header{display:flex;gap:8px;align-items:center;padding:8px 10px;border-bottom:1px solid var(--line);background:var(--bg);flex-wrap:wrap}
+#laser{display:flex;align-items:center;gap:8px;font-weight:500}
+#laser i{width:12px;height:12px;border-radius:50%;background:var(--mute);display:inline-block}
+#laser[data-s=on] i{background:var(--ok)}
+#laser[data-s=wait] i{background:var(--acc);animation:blink 1s infinite}
+@keyframes blink{50%{opacity:.25}}
+#read{flex:1;display:flex;align-items:center;gap:10px;min-height:52px;padding:0 12px;border-radius:12px;background:var(--card);border:1px solid var(--line);cursor:pointer}
+#rv{font-size:34px;font-weight:600;font-variant-numeric:tabular-nums;line-height:1;letter-spacing:-.01em}
+#rv.empty{color:var(--mute);font-size:20px;font-weight:500}
+#rt{font-size:13px;padding:3px 8px;border-radius:6px;background:var(--acc);color:#fff;font-weight:600}
+#rt:empty{display:none}
+#rh{font-size:14px;color:var(--mute);flex:1}
+#live{font-size:13px;color:var(--mute);font-variant-numeric:tabular-nums}
+#rx{min-width:44px;border:0;background:none;font-size:22px;color:var(--mute)}
+#main{position:relative;display:grid;grid-template-columns:auto 1fr auto;overflow:hidden}
+#rail{display:flex;flex-direction:column;gap:6px;padding:8px;border-right:1px solid var(--line);overflow-y:auto}
+#rail button{width:64px;height:58px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:12px;padding:0}
+#rail svg{width:26px;height:22px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+#rail hr{border:0;border-top:1px solid var(--line);margin:4px 0;width:100%}
+#stage{position:relative;overflow:hidden;background:var(--paper)}
+#cv{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
+#tip{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 14px;border-radius:20px;font-size:14px;pointer-events:none;max-width:90%;text-align:center}
+#tip:empty{display:none}
+#nts{position:absolute;right:10px;top:8px;font-size:12px;color:var(--mute);pointer-events:none}
+#toast{position:absolute;left:50%;top:12px;transform:translateX(-50%);display:none;gap:10px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:4px 4px 4px 14px;box-shadow:0 6px 20px #0003;z-index:5}
+#toast.show{display:flex}
+#side{width:min(380px,40vw);border-left:1px solid var(--line);display:flex;flex-direction:column;background:var(--bg)}
+#side[hidden]{display:none}
+#tabs{display:flex;gap:4px;padding:8px;border-bottom:1px solid var(--line)}
+#tabs button{flex:1;font-size:14px}
+#pane{flex:1;overflow-y:auto;padding:10px;-webkit-overflow-scrolling:touch}
+h3{font-size:15px;margin:14px 0 6px;font-weight:600}
+h3:first-child{margin-top:0}
+.row{display:grid;grid-template-columns:28px 52px 1fr;gap:6px;align-items:center;padding:8px 6px;border-bottom:1px solid var(--line);border-radius:8px}
+.row.sel{background:color-mix(in srgb,var(--acc) 14%,transparent)}
+.row .n{color:var(--mute);font-size:13px;font-variant-numeric:tabular-nums}
+.row .d{font-weight:600;font-size:14px}
+.row .len{justify-self:start;font-weight:600;font-variant-numeric:tabular-nums}
+.row .len.q{color:var(--acc)}
+.row .src{font-size:12px;color:var(--mute);margin-left:6px}
+.row .ex{grid-column:2/4;display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.sum{display:grid;grid-template-columns:1fr auto;gap:4px 12px;font-size:15px}
+.sum b{font-variant-numeric:tabular-nums}
+.muted{color:var(--mute);font-size:14px}
+.raw{font:13px/1.5 ui-monospace,Menlo,monospace;background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:8px;max-height:220px;overflow-y:auto;white-space:pre-wrap;word-break:break-all;-webkit-user-select:text;user-select:text}
+.btns{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.sk{display:flex;gap:6px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
+.sk span{flex:1}
+.sk small{color:var(--mute)}
+#padw{position:fixed;inset:0;background:#0006;display:none;align-items:center;justify-content:center;z-index:9}
+#padw.show{display:flex}
+#pad{background:var(--bg);border-radius:18px;padding:14px;width:min(340px,92vw);box-shadow:0 12px 40px #0005}
+#pt{font-size:14px;color:var(--mute);margin-bottom:4px}
+#pd{font-size:40px;font-weight:600;text-align:right;padding:8px 12px;background:var(--paper);border-radius:10px;min-height:64px;font-variant-numeric:tabular-nums;border:1px solid var(--line)}
+#pd.bad{border-color:var(--acc)}
+#pk{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0}
+#pk button{height:58px;font-size:24px;font-weight:500}
+#pad .ft{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#pad .ft button{height:52px}
+#ph{font-size:13px;color:var(--mute);margin-top:8px}
+#ask{position:fixed;inset:0;background:#0006;display:none;align-items:center;justify-content:center;z-index:10}
+#ask.show{display:flex}
+#ask div{background:var(--bg);border-radius:16px;padding:18px;width:min(360px,92vw)}
+#ask p{margin:0 0 12px}
+#ask input{margin-bottom:12px}
+[fill="var(--ink)"]{fill:var(--ink)}[fill="var(--paper)"]{fill:var(--paper)}[fill="var(--acc)"]{fill:var(--acc)}[fill="var(--mute)"]{fill:var(--mute)}
+[stroke="var(--ink)"]{stroke:var(--ink)}[stroke="var(--paper)"]{stroke:var(--paper)}[stroke="var(--acc)"]{stroke:var(--acc)}[stroke="var(--grid)"]{stroke:var(--grid)}
+@media (orientation:portrait){
+ #main{grid-template-columns:auto 1fr;grid-template-rows:1fr auto}
+ #side{grid-column:1/3;width:auto;height:42dvh;border-left:0;border-top:1px solid var(--line)}
+}
+@media (max-width:600px){#rv{font-size:26px}#rh{display:none}#rail button{width:54px}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</head>
+<body>
+<div id="app">
+<header>
+ <button id="laser" data-s="off" aria-label="Laser connection"><i></i><span id="ls">Laser off</span></button>
+ <div id="read" role="button" tabindex="0" aria-label="Current length. Tap to type a length.">
+  <span id="rv" class="empty">Shoot or type</span><span id="rt"></span><span id="rh"></span><span id="live"></span>
+  <button id="rx" aria-label="Clear the length" hidden>×</button>
+ </div>
+ <button id="undo" aria-label="Undo">↶</button>
+ <button id="redo" aria-label="Redo">↷</button>
+ <button id="unit" aria-label="Change units">ft-in</button>
+ <button id="sideb" aria-label="Show or hide the list">List</button>
+</header>
+<div id="main">
+ <nav id="rail" aria-label="Tools"></nav>
+ <div id="stage">
+  <svg id="cv" aria-label="Sketch area">
+   <defs><pattern id="iso" patternUnits="userSpaceOnUse" width="41.57" height="24"><path d="M0 0L41.57 24M0 24L41.57 0M0 0V24M20.785 0V24" stroke="var(--grid)" stroke-width="1" fill="none"/></pattern></defs>
+   <rect id="gridr" x="-50000" y="-50000" width="100000" height="100000" fill="url(#iso)"/>
+   <g id="world"></g>
+   <path id="ink" fill="none" stroke="var(--acc)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" opacity=".8"/>
+  </svg>
+  <div id="nts">Not to scale</div>
+  <div id="tip"></div>
+  <div id="toast"><span id="tt"></span><button id="tu">Undo</button></div>
+ </div>
+ <aside id="side">
+  <div id="tabs"><button data-t="list" class="on">Parts</button><button data-t="laser">Laser</button><button data-t="sk">Sketches</button></div>
+  <div id="pane"></div>
+ </aside>
+</div>
+</div>
+<div id="padw"><div id="pad" role="dialog" aria-label="Type a length">
+ <div id="pt">Type a length, or shoot the laser</div>
+ <div id="pd"></div>
+ <div id="pk"></div>
+ <div class="ft"><button id="pc">Cancel</button><button id="po" class="go">OK</button></div>
+ <div id="ph">138 = 138 in. 11'6 = 11 ft 6 in.</div>
+</div></div>
+<div id="ask"><div role="dialog"><p id="aq"></p><input id="ai" autocomplete="off"><div class="ft btns"><button id="an">Cancel</button><button id="ay" class="go">OK</button></div></div></div>
+
+<script>
+{
+const $=i=>document.getElementById(i);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const C=Math.cos(Math.PI/6);
+const DIRS={N:[C,-.5],E:[C,.5],S:[-C,.5],W:[-C,-.5],U:[0,-1],D:[0,1]};
+const DNAME={N:'North',E:'East',S:'South',W:'West',U:'Up',D:'Down'};
+const FIT={valve:'Valve',flange:'Flange',red:'Reducer',cap:'Cap'};
+const KEY='lps.v1';
+let uid=()=>Math.random().toString(36).slice(2,9);
+
+// ---------- store ----------
+let store={cur:null,unit:'ftin',sk:{}};
+try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s&&s.sk)store=s}catch(e){}
+function blank(name){return{id:uid(),name,updated:Date.now(),nodes:['n0'],legs:[],fits:[],cursor:'n0'}}
+function today(){const d=new Date();return d.toLocaleDateString(undefined,{month:'short',day:'numeric'})+' '+d.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}
+if(!store.cur||!store.sk[store.cur]){const b=blank('Sketch '+today());store.sk[b.id]=b;store.cur=b.id}
+let S=store.sk[store.cur];
+let undoS=[],redoS=[];
+let pending=null; // {len,src,raw}
+let tool='pipe',sel=null,view={x:0,y:0,k:1},tab='list',sideOpen=true;
+const hot=window.claude?.hot;
+
+function persist(){store.sk[S.id]=S;try{localStorage.setItem(KEY,JSON.stringify(store))}catch(e){}queueDb(S)}
+function commit(){S.updated=Date.now();persist();render()}
+function snap(){undoS.push(JSON.stringify(S));if(undoS.length>80)undoS.shift();redoS=[]}
+function undo(){if(!undoS.length)return;redoS.push(JSON.stringify(S));S=JSON.parse(undoS.pop());commit()}
+function redo(){if(!redoS.length)return;undoS.push(JSON.stringify(S));S=JSON.parse(redoS.pop());commit()}
+
+// ---------- db (save to Claude) ----------
+let db=null,dbT=null,dbQ=new Map(),dbState='';
+function queueDb(sk){dbQ.set(sk.id,sk);clearTimeout(dbT);dbT=setTimeout(flushDb,1500)}
+async function flushDb(){if(!db||!dbQ.size)return;const items=[...dbQ.values()];dbQ.clear();
+ for(const sk of items){try{await db.doc('sketches/'+sk.id).set({name:sk.name,updated:sk.updated,data:JSON.stringify(sk)});dbState='saved'}catch(e){dbQ.set(sk.id,sk);dbState='offline';clearTimeout(dbT);dbT=setTimeout(flushDb,15000)}}
+ if(tab==='sk')side()}
+(async()=>{try{const c=window.claude;if(!c?.use)return;db=await c.use('db');if(!db)return;
+ const t=setTimeout(()=>{},10000);
+ const q=await db.collection('sketches').get();clearTimeout(t);
+ let changed=false;
+ for(const d of q.docs){const v=d.data();let sk;try{sk=JSON.parse(v.data)}catch(e){continue}
+  const mine=store.sk[sk.id];
+  if(!mine||(sk.updated||0)>(mine.updated||0)){store.sk[sk.id]=sk;changed=true}
+  else if((mine.updated||0)>(sk.updated||0))queueDb(mine)}
+ for(const id in store.sk)if(!q.docs.some(d=>d.id===id))queueDb(store.sk[id]);
+ dbState='saved';
+ if(changed){S=store.sk[store.cur]||S;try{localStorage.setItem(KEY,JSON.stringify(store))}catch(e){}render()}
+ else side();
+}catch(e){dbState='offline'}})();
+
+// ---------- units ----------
+function fmt(inch,u=store.unit){if(inch==null)return'?';const r=Math.round(inch);if(u==='in')return r+'"';const f=Math.floor(r/12),i=r-f*12;return f?f+"'-"+i+'"':i+'"'}
+function parseTyped(s){s=s.trim();if(!s)return null;let m=s.match(/^(\d+(?:\.\d+)?)'\s*(\d+(?:\.\d+)?)?"?$/);if(m)return(+m[1])*12+(+(m[2]||0));m=s.match(/^(\d+(?:\.\d+)?)"?$/);if(m)return+m[1];return null}
+const UNIT={in:1,inch:1,ft:12,m:39.3701,cm:.393701,mm:.0393701};
+function parseLaser(line){
+ const m=line.match(/^([A-Z]{2}):(.+)$/);if(!m)return null;const code=m[1],rest=m[2];
+ let v=null,u='';
+ let a=rest.match(/^(-?[\d.]+):([a-zA-Z]+)$/);
+ if(a&&UNIT[a[2].toLowerCase()]!=null){v=+a[1]*UNIT[a[2].toLowerCase()];u=a[2]}
+ else{a=rest.match(/^(-?\d+)'\s*(\d+(?:\.\d+)?)?/);if(a){v=(+a[1])*12+(+(a[2]||0));u='ft-in'}}
+ if(v==null||isNaN(v))return{code,raw:line};
+ return{code,len:v,unit:u,raw:line}}
+
+// ---------- geometry ----------
+const disp=L=>L==null?70:28+14*Math.sqrt(Math.max(L,0));
+function layout(){const P={n0:[0,0]};let todo=[...S.legs],guard=0;
+ while(todo.length&&guard++<500){const rest=[];for(const g of todo){if(P[g.a]){const d=DIRS[g.dir],l=disp(g.len);P[g.b]=[P[g.a][0]+d[0]*l,P[g.a][1]+d[1]*l]}else rest.push(g)}if(rest.length===todo.length)break;todo=rest}
+ return P}
+function degree(n){return S.legs.filter(g=>g.a===n||g.b===n)}
+function toWorld(px,py){return[(px-view.x)/view.k,(py-view.y)/view.k]}
+function segDist(p,a,b){const dx=b[0]-a[0],dy=b[1]-a[1],L2=dx*dx+dy*dy||1;let t=((p[0]-a[0])*dx+(p[1]-a[1])*dy)/L2;t=Math.max(0,Math.min(1,t));const x=a[0]+t*dx,y=a[1]+t*dy;return[Math.hypot(p[0]-x,p[1]-y),t]}
+function hitNode(w,P,tol){let best=null,bd=tol;for(const n of S.nodes){const p=P[n];if(!p)continue;const d=Math.hypot(w[0]-p[0],w[1]-p[1]);if(d<bd){bd=d;best=n}}return best}
+function hitLeg(w,P,tol){let best=null,bd=tol,bt=0;for(const g of S.legs){if(!P[g.a]||!P[g.b])continue;const[d,t]=segDist(w,P[g.a],P[g.b]);if(d<bd){bd=d;best=g;bt=t}}return best?{g:best,t:bt}:null}
+function hitFit(w,P,tol){for(const f of S.fits){const g=S.legs.find(x=>x.id===f.leg);if(!g||!P[g.a]||!P[g.b])continue;const a=P[g.a],b=P[g.b];const p=[a[0]+(b[0]-a[0])*f.t,a[1]+(b[1]-a[1])*f.t];if(Math.hypot(w[0]-p[0],w[1]-p[1])<tol)return f}return null}
+function snapDir(dx,dy){const L=Math.hypot(dx,dy);let best='E',bv=-2;for(const k in DIRS){const v=(dx*DIRS[k][0]+dy*DIRS[k][1])/L;if(v>bv){bv=v;best=k}}return best}
+
+function splitLeg(g,t){
+ t=Math.max(.05,Math.min(.95,t));
+ const m='n'+uid();S.nodes.push(m);
+ const d1=g.len==null?null:Math.max(1,Math.round(g.len*t));
+ const g2={id:uid(),a:m,b:g.b,dir:g.dir,len:g.len==null?null:Math.max(1,g.len-d1),src:g.src,size:g.size,tag:g.tag};
+ g.b=m;g.len=d1;
+ S.legs.splice(S.legs.indexOf(g)+1,0,g2);
+ for(const f of S.fits)if(f.leg===g.id){if(f.t>t){f.leg=g2.id;f.t=(f.t-t)/(1-t)}else f.t=f.t/t}
+ return m}
+
+function addLeg(from,dir){
+ snap();
+ const b='n'+uid();S.nodes.push(b);
+ const g={id:uid(),a:from,b,dir,len:null,src:'',size:'',tag:''};
+ if(pending){g.len=pending.len;g.src=pending.src;g.raw=pending.raw;pending=null}
+ S.legs.push(g);S.cursor=b;sel=g.id;commit();
+}
+function waitingLeg(){return S.legs.find(g=>g.len==null)||null}
+
+// ---------- shots ----------
+function takeShot(len,src,raw){
+ if(padTarget!==undefined&&$('padw').classList.contains('show')){pdv=String(Math.round(len*10)/10);padSrc=src;padRaw=raw;padDraw();return}
+ const w=waitingLeg();
+ if(w){snap();w.len=len;w.src=src;w.raw=raw;sel=w.id;commit();toast('Shot put on the dashed pipe: '+fmt(len));return}
+ pending={len,src,raw};renderRead();hint();
+}
+
+// ---------- render ----------
+const world=$('world'),cv=$('cv');
+function fitSym(f,P){const g=S.legs.find(x=>x.id===f.leg);if(!g||!P[g.a]||!P[g.b])return'';const a=P[g.a],b=P[g.b];
+ const p=[a[0]+(b[0]-a[0])*f.t,a[1]+(b[1]-a[1])*f.t];const u=DIRS[g.dir],n=[-u[1],u[0]];
+ const q=(s,r)=>(p[0]+u[0]*s+n[0]*r).toFixed(1)+' '+(p[1]+u[1]*s+n[1]*r).toFixed(1);
+ const c='stroke="var(--ink)" stroke-width="2.5" stroke-linejoin="round"';
+ let s='';
+ if(f.type==='valve')s=`<path d="M${q(-11,9)}L${q(11,-9)}L${q(11,9)}L${q(-11,-9)}Z" fill="var(--paper)" ${c}/>`;
+ else if(f.type==='flange')s=`<path d="M${q(-3,-9)}L${q(-3,9)}M${q(3,-9)}L${q(3,9)}" ${c}/>`;
+ else if(f.type==='red')s=`<path d="M${q(-8,-8)}L${q(8,-4)}L${q(8,4)}L${q(-8,8)}Z" fill="var(--paper)" ${c}/>`;
+ else if(f.type==='cap')s=`<path d="M${q(0,-9)}L${q(0,9)}" stroke="var(--ink)" stroke-width="5"/>`;
+ return`<g data-f="${f.id}">${s}</g>`}
+function render(){
+ const P=layout();let h='';
+ for(const g of S.legs){const a=P[g.a],b=P[g.b];if(!a||!b)continue;
+  const w=g.len==null;const sl=g.id===sel;
+  if(sl)h+=`<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="var(--acc)" stroke-opacity=".28" stroke-width="14" stroke-linecap="round"/>`;
+  h+=`<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="${w?'var(--acc)':'var(--ink)'}" stroke-width="3.5" stroke-linecap="round"${w?' stroke-dasharray="8 7"':''}/>`;
+ }
+ for(const f of S.fits)h+=fitSym(f,P);
+ for(const g of S.legs){const a=P[g.a],b=P[g.b];if(!a||!b)continue;
+  const u=DIRS[g.dir];let n=[-u[1],u[0]];if(n[1]>0||(n[1]===0&&n[0]<0))n=[-n[0],-n[1]];
+  const mx=(a[0]+b[0])/2+n[0]*15,my=(a[1]+b[1])/2+n[1]*15;
+  const anchor=Math.abs(n[0])>.6?(n[0]>0?'start':'end'):'middle';
+  h+=`<text x="${mx.toFixed(1)}" y="${(my+5).toFixed(1)}" text-anchor="${anchor}" font-size="15" font-weight="600" fill="${g.len==null?'var(--acc)':'var(--ink)'}" stroke="var(--paper)" stroke-width="4" paint-order="stroke">${esc(fmt(g.len))}${g.size?' · '+esc(g.size):''}</text>`;
+  if(g.tag)h+=`<text x="${mx.toFixed(1)}" y="${(my+21).toFixed(1)}" text-anchor="${anchor}" font-size="12" fill="var(--mute)" stroke="var(--paper)" stroke-width="4" paint-order="stroke">${esc(g.tag)}</text>`;
+ }
+ for(const n of S.nodes){const p=P[n];if(!p)continue;const dg=degree(n);
+  if(dg.length>=3)h+=`<circle cx="${p[0]}" cy="${p[1]}" r="4.5" fill="var(--ink)"/>`;
+  if(n==='n0')h+=`<rect x="${p[0]-5}" y="${p[1]-5}" width="10" height="10" fill="var(--paper)" stroke="var(--ink)" stroke-width="2"/>`;
+ }
+ const c=P[S.cursor];
+ if(c)h+=`<circle cx="${c[0]}" cy="${c[1]}" r="11" fill="none" stroke="var(--acc)" stroke-width="3"><animate attributeName="r" values="9;13;9" dur="1.6s" repeatCount="indefinite"/></circle>`;
+ world.innerHTML=h;applyView();renderRead();hint();side();
+ $('undo').disabled=!undoS.length;$('redo').disabled=!redoS.length;
+ hot?.snapshot?.(()=>({cur:store.cur}));
+}
+function applyView(){const t=`translate(${view.x} ${view.y}) scale(${view.k})`;world.setAttribute('transform',t);$('ink').setAttribute('transform','');
+ const pat=document.getElementById('iso');pat.setAttribute('patternTransform',t)}
+function fit(){const P=layout(),pts=Object.values(P);const r=cv.getBoundingClientRect();
+ let x0=Math.min(...pts.map(p=>p[0])),x1=Math.max(...pts.map(p=>p[0])),y0=Math.min(...pts.map(p=>p[1])),y1=Math.max(...pts.map(p=>p[1]));
+ const w=Math.max(x1-x0,200),hh=Math.max(y1-y0,200);const k=Math.max(.35,Math.min(2.2,Math.min((r.width-150)/w,(r.height-150)/hh)));
+ view.k=k;view.x=r.width/2-(x0+x1)/2*k;view.y=r.height/2-(y0+y1)/2*k;applyView()}
+
+function renderRead(){
+ const rv=$('rv'),rt=$('rt'),rh=$('rh');const w=waitingLeg();
+ $('rx').hidden=!pending;
+ if(pending){rv.textContent=fmt(pending.len);rv.className='';rt.textContent=pending.src==='DI'?'Direct':pending.src==='SP'?'3D':'Typed';rh.textContent='Now draw the pipe'}
+ else if(w){rv.textContent='Shoot it';rv.className='empty';rt.textContent='';rh.textContent='The dashed pipe needs a length'}
+ else{rv.textContent='Shoot or type';rv.className='empty';rt.textContent='';rh.textContent=''}
+}
+function hint(){let t='';
+ if(tool==='pipe'){if(!S.legs.length)t=pending?'Draw a stroke from the orange ring, in the pipe’s direction':'Shoot the laser, then draw a stroke from the orange ring';
+  else if(pending)t='Draw a stroke. Start on a pipe to branch from it.';else t=''}
+ else if(FIT[tool])t='Tap a pipe to add a '+FIT[tool].toLowerCase();
+ else if(tool==='erase')t='Tap a pipe or a fitting to remove it';
+ $('tip').textContent=t}
+
+// ---------- side panel ----------
+function side(){const p=$('pane');if(!sideOpen)return;
+ for(const b of document.querySelectorAll('#tabs button'))b.classList.toggle('on',b.dataset.t===tab);
+ if(tab==='list'){
+  const cnt={elbow:0,tee:0,valve:0,flange:0,red:0,cap:0};
+  for(const n of S.nodes){const dg=degree(n);if(dg.length===2&&dg[0].dir!==dg[1].dir)cnt.elbow++;if(dg.length===3)cnt.tee++;if(dg.length===4)cnt.tee+=2}
+  for(const f of S.fits)cnt[f.type]++;
+  const tot=S.legs.reduce((s,g)=>s+(g.len||0),0),miss=S.legs.filter(g=>g.len==null).length;
+  let h=`<h3>${esc(S.name)}</h3><div class="sum"><span>Pipe total</span><b>${esc(fmt(tot))}${miss?' + '+miss+' ?':''}</b><span>Legs</span><b>${S.legs.length}</b><span>Elbows</span><b>${cnt.elbow}</b><span>Tees</span><b>${cnt.tee}</b>${cnt.valve?`<span>Valves</span><b>${cnt.valve}</b>`:''}${cnt.flange?`<span>Flanges</span><b>${cnt.flange}</b>`:''}${cnt.red?`<span>Reducers</span><b>${cnt.red}</b>`:''}${cnt.cap?`<span>Caps</span><b>${cnt.cap}</b>`:''}</div>`;
+  h+=`<div class="btns"><button id="copy">Copy list</button></div><h3>Legs</h3>`;
+  if(!S.legs.length)h+=`<p class="muted">No legs yet. Shoot the laser, then draw a stroke.</p>`;
+  S.legs.forEach((g,i)=>{const s=g.id===sel;
+   h+=`<div class="row${s?' sel':''}" data-g="${g.id}"><span class="n">${i+1}</span><span class="d">${DNAME[g.dir]}</span><span><button class="len${g.len==null?' q':''}" data-len="${g.id}">${esc(fmt(g.len))}</button><span class="src">${g.src==='DI'?'direct':g.src==='SP'?'3D':g.src==='typed'?'typed':''}</span></span>${s?`<div class="ex"><input placeholder="Line size" data-size="${g.id}" value="${esc(g.size)}"><input placeholder="Tag" data-tag="${g.id}" value="${esc(g.tag)}"></div>`:''}</div>`});
+  p.innerHTML=h;
+ } else if(tab==='laser'){
+  p.innerHTML=`<h3>Laser</h3><p class="muted">${navigator.bluetooth?'This browser can use Bluetooth. Tap Connect, then pick L7 in the list.':'This browser has no Bluetooth. On the iPad, open this page in the Bluefy app. You can still type lengths here.'}</p>
+  <div class="btns"><button id="lc" class="go">${dev?'Reconnect':'Connect'}</button><button id="ld"${dev?'':' disabled'}>Disconnect</button></div>
+  <h3>Raw laser lines</h3><div class="raw" id="rawb">${esc(rawLog.join('\n'))||'Nothing yet.'}</div>
+  <h3>Practice without the laser</h3><p class="muted">These buttons act like a laser shot.</p>
+  <div class="btns"><button data-fake="DI">Fake direct shot</button><button data-fake="SP">Fake 3D shot</button><button data-fake="RT">Fake live line</button></div>`;
+  for(const b of p.querySelectorAll('button')){b.onclick=ev=>{ev.stopPropagation();if(b.id==='lc')connect();else if(b.id==='ld')disconnect();else if(b.dataset.fake)fake(b.dataset.fake)}}
+ } else {
+  const list=Object.values(store.sk).sort((a,b)=>b.updated-a.updated);
+  p.innerHTML=`<h3>Sketches</h3><p class="muted">${db?(dbState==='offline'?'Saved on this iPad. Will save to Claude when online.':'Saved on this iPad and in Claude.'):'Saved on this iPad.'}</p><div class="btns"><button id="skn" class="go">New sketch</button><button id="skr">Rename</button></div>`+
+   list.map(s=>`<div class="sk"><span>${esc(s.name)}<br><small>${s.legs.length} legs</small></span>${s.id===S.id?'<small>open</small>':`<button data-open="${s.id}">Open</button>`}<button data-del="${s.id}" aria-label="Delete ${esc(s.name)}">Delete</button></div>`).join('');
+ }}
+$('pane').addEventListener('click',e=>{const t=e.target.closest('button,.row');if(!t)return;
+ if(t.id==='copy')return copyList();
+ if(t.dataset.len){const g=S.legs.find(x=>x.id===t.dataset.len);sel=g.id;openPad(g);return}
+ if(t.dataset.g&&t.classList.contains('row')){sel=t.dataset.g;render();return}
+ if(t.id==='lc')return connect();
+ if(t.id==='ld')return disconnect();
+ if(t.dataset.fake)return fake(t.dataset.fake);
+ if(t.id==='skn'){S.updated=Date.now();persist();const b=blank('Sketch '+today());store.sk[b.id]=b;store.cur=b.id;S=b;undoS=[];redoS=[];pending=null;commit();fit();return}
+ if(t.id==='skr'){ask('Name this sketch',S.name,v=>{if(v.trim()){S.name=v.trim().slice(0,60);commit()}});return}
+ if(t.dataset.open){store.cur=t.dataset.open;S=store.sk[store.cur];undoS=[];redoS=[];commit();fit();return}
+ if(t.dataset.del){const id=t.dataset.del,s=store.sk[id];ask('Delete “'+s.name+'”? Type yes.','',v=>{if(v.trim().toLowerCase()!=='yes')return;delete store.sk[id];db?.doc('sketches/'+id).delete().catch(()=>{});
+  if(id===S.id){const o=Object.values(store.sk)[0]||blank('Sketch '+today());store.sk[o.id]=o;store.cur=o.id;S=o;undoS=[];redoS=[]}commit()});return}
+});
+$('pane').addEventListener('change',e=>{const t=e.target;const id=t.dataset.size||t.dataset.tag;if(!id)return;const g=S.legs.find(x=>x.id===id);if(!g)return;snap();if(t.dataset.size)g.size=t.value.trim().slice(0,20);else g.tag=t.value.trim().slice(0,30);S.updated=Date.now();persist();render()});
+function copyList(){const lines=[S.name,''];S.legs.forEach((g,i)=>lines.push(`${i+1}. ${DNAME[g.dir]} ${fmt(g.len)}${g.size?'  size '+g.size:''}${g.tag?'  tag '+g.tag:''}`));
+ const fits=S.fits.map(f=>{const i=S.legs.findIndex(g=>g.id===f.leg);return`${FIT[f.type]} on leg ${i+1}`});if(fits.length)lines.push('',...fits);
+ navigator.clipboard?.writeText(lines.join('\n')).then(()=>toast('List copied'),()=>toast('Copy was blocked'))}
+for(const b of document.querySelectorAll('#tabs button'))b.onclick=()=>{tab=b.dataset.t;side()};
+
+// ---------- rail ----------
+const ICON={pipe:'<path d="M3 17L13 11L23 17"/><circle cx="13" cy="11" r="2.4" fill="currentColor"/>',valve:'<path d="M4 5L22 17V5L4 17Z"/>',flange:'<path d="M2 11H9M17 11H24M10 3V19M16 3V19"/>',red:'<path d="M4 4L22 8V14L4 18Z"/>',cap:'<path d="M2 11H15M16 3V19" stroke-width="4"/>',erase:'<path d="M4 18H22M7 14L15 4L21 9L13 18"/>',fit:'<path d="M3 8V3H8M18 3H23V8M23 14V19H18M8 19H3V14"/>',key:'<rect x="3" y="3" width="20" height="16" rx="2"/><path d="M7 8H9M12 8H14M17 8H19M7 13H19"/>'};
+const TOOLS=[['pipe','Pipe'],['valve','Valve'],['flange','Flange'],['red','Reducer'],['cap','Cap'],['erase','Erase']];
+$('rail').innerHTML=TOOLS.map(([k,l])=>`<button data-tool="${k}"${k===tool?' class="on"':''} aria-label="${l}"><svg viewBox="0 0 26 22">${ICON[k]}</svg>${l}</button>`).join('')+`<hr><button id="kb" aria-label="Type a length"><svg viewBox="0 0 26 22">${ICON.key}</svg>Type</button><button id="fitb" aria-label="Fit sketch to screen"><svg viewBox="0 0 26 22">${ICON.fit}</svg>Fit</button>`;
+$('rail').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.tool){tool=b.dataset.tool;for(const x of document.querySelectorAll('[data-tool]'))x.classList.toggle('on',x===b);hint()}
+ if(b.id==='fitb')fit();if(b.id==='kb')openPad(null)});
+
+// ---------- pointer: draw, tap, pan, zoom ----------
+const ptrs=new Map();let stroke=null,gest=null,penSeen=false;
+function local(e){const r=cv.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]}
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);const p=local(e);ptrs.set(e.pointerId,{p,type:e.pointerType});
+ if(e.pointerType==='pen')penSeen=true;
+ const touches=[...ptrs.values()].filter(x=>x.type==='touch');
+ if(e.pointerType==='touch'&&(penSeen||touches.length>=2)){stroke=null;$('ink').setAttribute('d','');startGest();return}
+ if(e.pointerType==='mouse'&&e.button!==0){startGest();return}
+ stroke={id:e.pointerId,pts:[p]};$('ink').setAttribute('d','M'+p.join(' '));});
+cv.addEventListener('pointermove',e=>{const q=ptrs.get(e.pointerId);if(!q)return;q.p=local(e);
+ if(gest){moveGest();return}
+ if(stroke&&stroke.id===e.pointerId){stroke.pts.push(q.p);$('ink').setAttribute('d','M'+stroke.pts.map(p=>p.join(' ')).join('L'))}});
+function endPtr(e){const had=ptrs.delete(e.pointerId);if(!had)return;
+ if(gest){if(![...ptrs.values()].length)gest=null;else startGest();return}
+ if(stroke&&stroke.id===e.pointerId){const st=stroke;stroke=null;$('ink').setAttribute('d','');if(e.type!=='pointercancel')finishStroke(st)}}
+cv.addEventListener('pointerup',endPtr);cv.addEventListener('pointercancel',endPtr);
+function startGest(){const ps=[...ptrs.values()].map(x=>x.p);const c=ps.reduce((a,p)=>[a[0]+p[0]/ps.length,a[1]+p[1]/ps.length],[0,0]);
+ const d=ps.length>1?Math.hypot(ps[0][0]-ps[1][0],ps[0][1]-ps[1][1]):0;gest={c,d,v:{...view}}}
+function moveGest(){const ps=[...ptrs.values()].map(x=>x.p);if(!ps.length)return;const c=ps.reduce((a,p)=>[a[0]+p[0]/ps.length,a[1]+p[1]/ps.length],[0,0]);
+ let k=gest.v.k;if(ps.length>1&&gest.d>0){const d=Math.hypot(ps[0][0]-ps[1][0],ps[0][1]-ps[1][1]);k=Math.max(.25,Math.min(4,gest.v.k*d/gest.d))}
+ const wx=(gest.c[0]-gest.v.x)/gest.v.k,wy=(gest.c[1]-gest.v.y)/gest.v.k;view.k=k;view.x=c[0]-wx*k;view.y=c[1]-wy*k;applyView()}
+cv.addEventListener('wheel',e=>{e.preventDefault();const p=local(e);const k=Math.max(.25,Math.min(4,view.k*Math.exp(-e.deltaY*.0015)));const wx=(p[0]-view.x)/view.k,wy=(p[1]-view.y)/view.k;view.k=k;view.x=p[0]-wx*k;view.y=p[1]-wy*k;applyView()},{passive:false});
+
+function finishStroke(st){
+ const a=st.pts[0],b=st.pts[st.pts.length-1];const P=layout();
+ const wa=toWorld(...a),wb=toWorld(...b);const tol=26/view.k;
+ const far=st.pts.reduce((m,p)=>Math.max(m,Math.hypot(p[0]-a[0],p[1]-a[1])),0);
+ if(far<14){ // tap
+  if(tool==='erase'){const f=hitFit(wa,P,tol);if(f){snap();S.fits=S.fits.filter(x=>x!==f);commit();toast(FIT[f.type]+' removed',true);return}
+   const h=hitLeg(wa,P,tol*.8);if(h){eraseLeg(h.g);return}return}
+  if(FIT[tool]){const h=hitLeg(wa,P,tol*.8);if(h){snap();S.fits.push({id:uid(),leg:h.g.id,t:Math.max(.12,Math.min(.88,h.t)),type:tool});sel=h.g.id;commit()}return}
+  const n=hitNode(wa,P,tol);if(n){S.cursor=n;sel=null;commit();return}
+  const h=hitLeg(wa,P,tol*.8);if(h){sel=h.g.id;if(!sideOpen)toggleSide();tab='list';render()}else{sel=null;render()}
+  return}
+ if(tool!=='pipe'){toast('Pick the Pipe tool to draw a pipe');return}
+ // where the stroke starts
+ let from=S.cursor,pre=null;const n=hitNode(wa,P,tol);
+ const dir=snapDir(b[0]-a[0],b[1]-a[1]);
+ if(n)from=n;
+ else{const h=hitLeg(wa,P,tol*.8);if(h&&h.t>.06&&h.t<.94){pre=JSON.stringify(S);from=splitLeg(h.g,h.t)}}
+ addLeg(from,dir);
+ if(pre)undoS[undoS.length-1]=pre;
+ keepVisible();
+}
+function keepVisible(){const P=layout();const c=P[S.cursor];if(!c)return;const r=cv.getBoundingClientRect();const sx=c[0]*view.k+view.x,sy=c[1]*view.k+view.y;
+ if(sx<60||sy<60||sx>r.width-60||sy>r.height-60){view.x+=r.width/2-sx;view.y+=r.height/2-sy;applyView()}}
+function eraseLeg(g){
+ const kill=new Set([g.id]),nodes=new Set([g.b]);let grew=true;
+ while(grew){grew=false;for(const x of S.legs)if(!kill.has(x.id)&&nodes.has(x.a)){kill.add(x.id);nodes.add(x.b);grew=true}}
+ snap();S.legs=S.legs.filter(x=>!kill.has(x.id));S.fits=S.fits.filter(f=>!kill.has(f.leg));S.nodes=S.nodes.filter(n=>!nodes.has(n));
+ if(!S.nodes.includes(S.cursor))S.cursor=g.a;sel=null;commit();toast(kill.size>1?kill.size+' legs removed':'Leg removed',true)}
+
+// ---------- keypad ----------
+let padTarget,pdv='',padSrc='typed',padRaw='';
+$('pk').innerHTML=['7','8','9','4','5','6','1','2','3',"'",'0','⌫'].map(k=>`<button data-k="${k}">${k}</button>`).join('');
+function openPad(g){padTarget=g;pdv=g&&g.len!=null?String(Math.round(g.len)):'';padSrc='typed';padRaw='';$('pt').textContent=g?'Change the length of leg '+(S.legs.indexOf(g)+1)+', or shoot the laser':'Type a length, or shoot the laser';padDraw();$('padw').classList.add('show')}
+function padDraw(){const v=parseTyped(pdv);$('pd').textContent=pdv?(pdv+(v!=null?'  =  '+fmt(v):'')):'0';$('pd').classList.toggle('bad',!!pdv&&v==null)}
+$('pk').addEventListener('click',e=>{const k=e.target.closest('button')?.dataset.k;if(!k)return;padSrc='typed';if(k==='⌫')pdv=pdv.slice(0,-1);else if(k==="'"){if(!pdv.includes("'")&&pdv)pdv+="'"}else if(pdv.length<9)pdv+=k;padDraw()});
+$('pc').onclick=()=>{$('padw').classList.remove('show');padTarget=undefined};
+$('po').onclick=()=>{const v=parseTyped(pdv);if(v==null||v<=0){$('pd').classList.add('bad');return}
+ const g=padTarget;$('padw').classList.remove('show');padTarget=undefined;
+ if(g){snap();g.len=v;g.src=padSrc;if(padRaw)g.raw=padRaw;commit()}else takeShot(v,padSrc,padRaw)};
+$('padw').addEventListener('click',e=>{if(e.target.id==='padw')$('pc').onclick()});
+addEventListener('keydown',e=>{if(!$('padw').classList.contains('show'))return;if(/^[0-9]$/.test(e.key)){pdv+=e.key;padDraw()}else if(e.key==='Backspace'){pdv=pdv.slice(0,-1);padDraw()}else if(e.key==="'"){pdv+="'";padDraw()}else if(e.key==='Enter')$('po').onclick();else if(e.key==='Escape')$('pc').onclick()});
+
+// ---------- small dialogs ----------
+let askCb=null;
+function ask(q,v,cb){$('aq').textContent=q;$('ai').value=v;askCb=cb;$('ask').classList.add('show');setTimeout(()=>$('ai').focus(),50)}
+$('an').onclick=()=>{$('ask').classList.remove('show');askCb=null};
+$('ay').onclick=()=>{const cb=askCb;$('ask').classList.remove('show');askCb=null;cb&&cb($('ai').value)};
+$('ai').addEventListener('keydown',e=>{if(e.key==='Enter')$('ay').onclick()});
+let tT;function toast(t,withUndo){$('tt').textContent=t;$('tu').hidden=!withUndo;$('toast').classList.add('show');clearTimeout(tT);tT=setTimeout(()=>$('toast').classList.remove('show'),3500)}
+$('tu').onclick=()=>{undo();$('toast').classList.remove('show')};
+
+// ---------- header ----------
+$('read').addEventListener('click',e=>{if(e.target.id==='rx'){pending=null;renderRead();hint();return}openPad(null)});
+$('undo').onclick=undo;$('redo').onclick=redo;
+$('unit').onclick=()=>{store.unit=store.unit==='ftin'?'in':'ftin';$('unit').textContent=store.unit==='ftin'?'ft-in':'in';persist();render()};
+$('unit').textContent=store.unit==='ftin'?'ft-in':'in';
+function toggleSide(){sideOpen=!sideOpen;$('side').hidden=!sideOpen;$('sideb').classList.toggle('on',sideOpen);side()}
+$('sideb').onclick=toggleSide;$('sideb').classList.add('on');
+$('laser').onclick=()=>{if(!sideOpen)toggleSide();tab='laser';side();if(!dev&&navigator.bluetooth)connect()};
+
+// ---------- Bluetooth (listen only; never writes to the laser) ----------
+let dev=null,chr=null,want=false,buf='',rawLog=[],retry=0,rT=null;
+function lstat(s,t){$('laser').dataset.s=s;$('ls').textContent=t}
+function logRaw(line){const tm=new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit',second:'2-digit'});rawLog.push(tm+'  '+line);if(rawLog.length>40)rawLog.shift();const r=$('rawb');if(r){r.textContent=rawLog.join('\n');r.scrollTop=1e6}}
+function onLine(line){line=line.trim();if(!line)return;logRaw(line);const r=parseLaser(line);if(!r||r.len==null)return;
+ if(r.code==='DI'||r.code==='SP'){$('live').textContent='';takeShot(r.len,r.code,line)}
+ else if(r.code==='RT'){$('live').textContent='live '+fmt(r.len)}
+ else if(r.code==='ZA'){$('live').textContent='Z '+fmt(r.len)}}
+function onData(e){const v=e.target.value;buf+=new TextDecoder().decode(v.buffer.slice(v.byteOffset,v.byteOffset+v.byteLength));const parts=buf.split(/\r?\n|\r/);buf=parts.pop();parts.forEach(onLine);if(buf.length>200)buf=''}
+async function connect(){
+ if(!navigator.bluetooth){lstat('off','No Bluetooth here');tab='laser';side();return}
+ logRaw('[step] asking for the laser list');lstat('wait','Asking…');let answered=false;
+ setTimeout(()=>{if(!answered){logRaw('[step] no answer after 8 s');lstat('off','No answer')}},8000);
+ try{dev=await navigator.bluetooth.requestDevice({filters:[{namePrefix:'L7'}],optionalServices:[0xfff0]});answered=true;logRaw('[step] picked '+(dev.name||'device'));
+  dev.addEventListener('gattserverdisconnected',onDrop);want=true;await link()}
+ catch(e){answered=true;logRaw('[error] '+e.name+': '+(e.message||''));lstat('off',e.name==='NotFoundError'?'No laser picked':'Laser error');if(!chr)dev=null;side()}}
+async function link(){clearTimeout(rT);lstat('wait','Connecting…');logRaw('[step] connecting');
+ const srv=await dev.gatt.connect();const sv=await srv.getPrimaryService(0xfff0);
+ try{chr=await sv.getCharacteristic(0xfff1)}catch(e){const cs=await sv.getCharacteristics();chr=cs.find(c=>c.properties.notify)}
+ if(!chr)throw new Error('no notify channel');
+ chr.addEventListener('characteristicvaluechanged',onData);await chr.startNotifications();retry=0;lstat('on','Laser on');side()}
+function onDrop(){chr=null;if(!want){lstat('off','Laser off');return}lstat('wait','Reconnecting…');
+ const d=Math.min(1000*2**retry,8000);retry++;rT=setTimeout(()=>link().catch(()=>onDrop()),d)}
+function disconnect(){want=false;clearTimeout(rT);try{dev?.gatt?.disconnect()}catch(e){}dev=null;chr=null;lstat('off','Laser off');side()}
+function fake(code){if(code==='RT'){onLine('RT:'+(40+Math.random()*200).toFixed(1)+':in');return}onLine(code+':'+(12+Math.random()*180).toFixed(1)+':in')}
+
+addEventListener('error',e=>logRaw('[page error] '+e.message));
+addEventListener('unhandledrejection',e=>logRaw('[page error] '+(e.reason?.message||e.reason)));
+// ---------- start ----------
+addEventListener('resize',()=>applyView());
+render();requestAnimationFrame(fit);
+}
+</script>
+</body>
+</html>
