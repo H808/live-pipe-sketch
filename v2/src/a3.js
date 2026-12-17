@@ -191,8 +191,8 @@ ${field('line.size','Line size, for example 2"')}${field('line.spec','Pipe spec 
 ${field('title.job','Job')}${field('title.drawn','Drawn by')}${field('title.date','Date (empty = today)')}${field('title.rev','Revision')}${field('title.sheet','Sheet')}${field('title.notes','Notes for the sheet, one per line',1)}`}
  else if(tab==='photos'){p.innerHTML=`<h3>Photos</h3><div class="btns"><button class="ob go" data-act="cam">${icon('cam')}Take a photo</button><button class="ob" data-act="lib">${icon('photo')}Pick photos</button></div>
 <div class="pgrid" id="pgrid"></div><p class="muted">Photos stay on this iPad with the sketch. To let Claude compare the photos with the sketch, tap Export, then Share for a check.</p>`;loadPhotos()}
- else if(tab==='laser'){p.innerHTML=`<h3>Laser</h3><p class="muted">${navigator.bluetooth?'This browser can use Bluetooth. Tap Connect, then pick L7 in the list.':'This browser has no Bluetooth. On the iPad, open this page in the Bluefy app. You can still type lengths.'}</p>
-<div class="btns"><button class="ob go" data-act="lc">${dev?'Reconnect':'Connect'}</button><button class="ob" data-act="la">Show all devices</button><button class="ob" data-act="ld"${dev?'':' disabled'}>Disconnect</button></div>
+ else if(tab==='laser'){p.innerHTML=`<h3>Laser</h3><p class="muted">${native?'Tap Connect, then pick L7 in the list.':navigator.bluetooth?'This browser can use Bluetooth. Tap Connect, then pick L7 in the list.':'This browser has no Bluetooth. On the iPad, open this page in the Bluefy app. You can still type lengths.'}</p>
+<div class="btns"><button class="ob go" data-act="lc"${nativeBusy?' disabled':''}>${dev?'Reconnect':'Connect'}</button>${native?'':'<button class="ob" data-act="la">Show all devices</button>'}<button class="ob" data-act="ld"${dev?'':' disabled'}>Disconnect</button></div>
 <p class="muted">The laser talks to one app at a time. Close the MakaGiC app and Iso Sketch first.</p>
 <h3>Raw laser lines</h3><div class="raw" id="rawb">${esc(rawLog.join('\n'))||'Nothing yet.'}</div>
 <h3>Practice without the laser</h3><p class="muted">These buttons act like a laser shot.</p>

@@ -845,8 +845,8 @@ ${field('line.size','Line size, for example 2"')}${field('line.spec','Pipe spec 
 ${field('title.job','Job')}${field('title.drawn','Drawn by')}${field('title.date','Date (empty = today)')}${field('title.rev','Revision')}${field('title.sheet','Sheet')}${field('title.notes','Notes for the sheet, one per line',1)}`}
  else if(tab==='photos'){p.innerHTML=`<h3>Photos</h3><div class="btns"><button class="ob go" data-act="cam">${icon('cam')}Take a photo</button><button class="ob" data-act="lib">${icon('photo')}Pick photos</button></div>
 <div class="pgrid" id="pgrid"></div><p class="muted">Photos stay on this iPad with the sketch. To let Claude compare the photos with the sketch, tap Export, then Share for a check.</p>`;loadPhotos()}
- else if(tab==='laser'){p.innerHTML=`<h3>Laser</h3><p class="muted">${navigator.bluetooth?'This browser can use Bluetooth. Tap Connect, then pick L7 in the list.':'This browser has no Bluetooth. On the iPad, open this page in the Bluefy app. You can still type lengths.'}</p>
-<div class="btns"><button class="ob go" data-act="lc">${dev?'Reconnect':'Connect'}</button><button class="ob" data-act="la">Show all devices</button><button class="ob" data-act="ld"${dev?'':' disabled'}>Disconnect</button></div>
+ else if(tab==='laser'){p.innerHTML=`<h3>Laser</h3><p class="muted">${native?'Tap Connect, then pick L7 in the list.':navigator.bluetooth?'This browser can use Bluetooth. Tap Connect, then pick L7 in the list.':'This browser has no Bluetooth. On the iPad, open this page in the Bluefy app. You can still type lengths.'}</p>
+<div class="btns"><button class="ob go" data-act="lc"${nativeBusy?' disabled':''}>${dev?'Reconnect':'Connect'}</button>${native?'':'<button class="ob" data-act="la">Show all devices</button>'}<button class="ob" data-act="ld"${dev?'':' disabled'}>Disconnect</button></div>
 <p class="muted">The laser talks to one app at a time. Close the MakaGiC app and Iso Sketch first.</p>
 <h3>Raw laser lines</h3><div class="raw" id="rawb">${esc(rawLog.join('\n'))||'Nothing yet.'}</div>
 <h3>Practice without the laser</h3><p class="muted">These buttons act like a laser shot.</p>
@@ -1000,7 +1000,9 @@ function toggleNorth(){const el=$('npop');if(!el.hidden){el.hidden=true;return}c
 // ===================== export =====================
 function fileBase(){return(S.name||'sketch').replace(/[^\w\- ]+/g,'').trim().replace(/\s+/g,'-').slice(0,40)||'sketch'}
 function dl(file){const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=file.name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},5000)}
-async function give(files,text){try{if(navigator.canShare&&navigator.canShare({files})){await navigator.share(text?{files,title:S.name,text}:{files,title:S.name});return}}catch(e){if(e&&e.name==='AbortError')return}
+async function give(files,text){
+ if(native){try{await native.share(files,S.name,text)}catch(e){toast('Could not share the files. Try again.')}return}
+ try{if(navigator.canShare&&navigator.canShare({files})){await navigator.share(text?{files,title:S.name,text}:{files,title:S.name});return}}catch(e){if(e&&e.name==='AbortError')return}
  files.forEach(dl);toast(files.length>1?files.length+' files saved':'File saved: '+files[0].name)}
 function sheetPNG(){return new Promise((res,rej)=>{const url=URL.createObjectURL(new Blob([sheetSVG()],{type:'image/svg+xml'})),im=new Image();
  im.onload=()=>{try{const c=document.createElement('canvas');c.width=SH.W*2;c.height=SH.H*2;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(url);c.toBlob(b=>b?res(b):rej(new Error('no picture')),'image/png')}catch(e){rej(e)}};
@@ -1010,6 +1012,7 @@ function listText(){const lines=[S.name,''];if(S.line.no)lines.push('Line: '+S.l
  S.legs.forEach((g,i)=>lines.push(`${i+1}. ${dname(g.dir)} ${fmt(g.len)}${effSize(g)?'  '+effSize(g):''}${g.tag?'  '+g.tag:''}`));return lines.join('\n')}
 copyList=function(){(navigator.clipboard?navigator.clipboard.writeText(listText()):Promise.reject()).then(()=>toast('List copied'),()=>toast('Copy was blocked'))};
 async function doExport(kind){const base=fileBase();try{
+ if(kind==='print'&&native)kind='png';
  if(kind==='print'){$('printbox').innerHTML=sheetSVG();setTimeout(()=>{try{window.print()}catch(e){toast('Print is not possible here. Use Picture.')}},60);return}
  if(kind==='png')return give([new File([await sheetPNG()],base+'.png',{type:'image/png'})]);
  if(kind==='svg')return give([new File([sheetSVG()],base+'.svg',{type:'image/svg+xml'})]);
@@ -1031,6 +1034,7 @@ $('fopen').addEventListener('change',async e=>{const f=e.target.files[0];e.targe
 function toggleMenu(kind){const el=$('menu');if(!el.hidden&&el.dataset.kind===kind){el.hidden=true;return}closePops();
  const items=kind==='exp'?[['print','print','Print or save as PDF','The drawing sheet'],['png','photo','Picture','PNG file of the sheet'],['svg','sheet','Drawing file','SVG file, sharp at each size'],['dxf','cube','CAD file','DXF file for AutoCAD'],['csv','table','Parts list','CSV file for a spreadsheet'],['json','file','Sketch file','To keep a copy or to move it'],['check','share','Share for a check','The sheet and the photos, for Claude']]
   :[['line','line','Line data and title block'],['photos','cam','Photos'],['laser','laser','Laser'],['sk','file','Sketches'],['set','gear','Settings'],['help','help','How to use']];
+ if(kind==='exp'&&native)items[0]=['print','print','Print a picture','Pick Print in the share sheet'];
  el.innerHTML=items.map(([a,ic,l,s])=>`<button class="mi" data-m="${a}">${icon(ic)}<span>${l}${s?`<small>${s}</small>`:''}</span></button>`).join('');el.dataset.kind=kind;el.hidden=false}
 $('menu').addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(!b)return;const a=b.dataset.m,kind=$('menu').dataset.kind;$('menu').hidden=true;
  if(kind==='exp')return doExport(a);if(a==='help')return help();openDrawer(a)});
@@ -1042,11 +1046,13 @@ $('undo').onclick=undo;$('redo').onclick=redo;
 $('mode').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setMode(b.dataset.m)});
 $('partsb').onclick=()=>drawerOpen&&tab==='parts'?closeDrawer():openDrawer('parts');
 $('expb').onclick=()=>toggleMenu('exp');$('moreb').onclick=()=>toggleMenu('more');
-$('laser').onclick=()=>{openDrawer('laser');if(!dev&&navigator.bluetooth)connect(false)};
+$('laser').onclick=()=>{openDrawer('laser');if(!dev&&(native||navigator.bluetooth))connect(false)};
 $('nameb').onclick=()=>openDrawer('sk');$('typeb').onclick=()=>openPad(null);
 $('zin').onclick=()=>zoomBy(1.25);$('zout').onclick=()=>zoomBy(.8);$('fitb').onclick=()=>mode==='sheet'?fitSheet():fit();$('northb').onclick=toggleNorth;
 
 // ===================== Bluetooth (listen only; the tool never writes to the laser) =====================
+const native=window.LpsNative;
+let nativeBusy=false,nativeAttempt=0;
 let dev=null,chr=null,want=false,buf='',rawLog=[],retry=0,rT=null;
 function lstat(s,t){$('laser').dataset.s=s;$('ls').textContent=t}
 function logRaw(line){const tm=new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit',second:'2-digit'});rawLog.push(tm+'  '+line);if(rawLog.length>40)rawLog.shift();const r=$('rawb');if(r){r.textContent=rawLog.join('\n');r.scrollTop=1e6}}
@@ -1054,11 +1060,32 @@ function onLine(line){line=line.trim();if(!line)return;logRaw(line);const r=pars
  if(r.code==='DI'||r.code==='SP'){$('live').textContent='';takeShot(r.len,r.code,line)}
  else if(r.code==='RT'){$('live').textContent='live '+fmt(r.len)}
  else if(r.code==='ZA'){$('live').textContent='Z '+fmt(r.len)}}
-function onData(e){const v=e.target.value;buf+=new TextDecoder().decode(v.buffer.slice(v.byteOffset,v.byteOffset+v.byteLength));const parts=buf.split(/\r?\n|\r/);buf=parts.pop();parts.forEach(onLine);if(buf.length>200)buf=''}
+function onData(e){const v=e.target.value;onChunk(new TextDecoder().decode(v.buffer.slice(v.byteOffset,v.byteOffset+v.byteLength)))}
+function onChunk(text){buf+=text;const parts=buf.split(/\r?\n|\r/);buf=parts.pop();parts.forEach(onLine);if(buf.length>200)buf=''}
 const SVC='0000fff0-0000-1000-8000-00805f9b34fb',CHR='0000fff1-0000-1000-8000-00805f9b34fb';
 function errText(e){try{if(e==null)return'(empty)';if(typeof e==='string')return e;return[e.name,e.message,e.code,String(e),JSON.stringify(e)].filter(x=>x&&x!=='{}'&&x!=='undefined').join(' | ')||'(no text)'}catch(x){return'(unreadable)'}}
 const laserPane=()=>{if(drawerOpen&&tab==='laser')pane()};
+async function nativeLink(reconnect){
+ if(nativeBusy)return;
+ const attempt=++nativeAttempt;nativeBusy=true;clearTimeout(rT);buf='';
+ try{
+  if(!reconnect){
+   want=false;dev=null;retry=0;await native.laser.stop();
+   if(attempt!==nativeAttempt)return;
+   logRaw('[step] asking for the laser list');lstat('wait','Asking…')
+  }
+  laserPane();
+  const connected=await native.laser.start({device:dev,onChunk,
+   onPicked(device){dev=device;logRaw('[step] picked '+(dev.name||'L7'));lstat('wait','Connecting…');laserPane()},
+   onDisconnect(){if(attempt!==nativeAttempt)return;logRaw('[step] laser disconnected');onDrop()}});
+  if(connected&&attempt===nativeAttempt){want=true;listening()}
+ }catch(e){
+  if(attempt!==nativeAttempt)return;
+  if(reconnect&&want){onDrop(e);return}
+  dev=null;logRaw('[error] '+errText(e));lstat('off',/cancel/i.test(e.message)?'No laser picked':'Laser error')
+ }finally{if(attempt===nativeAttempt){nativeBusy=false;laserPane()}}}
 async function connect(all){
+ if(native)return nativeLink(false);
  if(!navigator.bluetooth){lstat('off','No Bluetooth');openDrawer('laser');return}
  logRaw('[step] asking for the laser list');lstat('wait','Asking…');let answered=false;
  setTimeout(()=>{if(!answered){logRaw('[step] no answer after 8 s');lstat('off','No answer')}},8000);
@@ -1068,24 +1095,29 @@ async function connect(all){
   dev.addEventListener('gattserverdisconnected',()=>onDrop());want=true;await link()}
  catch(e){answered=true;logRaw('[error] '+errText(e));try{const g=navigator.bluetooth.getAvailability;if(g)g.call(navigator.bluetooth).then(a=>logRaw('[step] Bluetooth available: '+a),()=>{})}catch(x){}lstat('off',e&&e.name==='NotFoundError'?'No laser picked':'Laser error');if(!chr)dev=null;laserPane()}}
 async function link(){clearTimeout(rT);lstat('wait','Connecting…');logRaw('[step] connecting');
+ if(native)return nativeLink(true);
  const srv=await dev.gatt.connect();logRaw('[step] link made, finding channel');const sv=await srv.getPrimaryService(SVC);
  try{chr=await sv.getCharacteristic(CHR)}catch(e){const cs=await sv.getCharacteristics();chr=cs.find(c=>c.properties.notify)}
  if(!chr)throw new Error('no notify channel');
- chr.addEventListener('characteristicvaluechanged',onData);await chr.startNotifications();retry=0;lstat('on','Laser on');logRaw('[step] listening. Shoot now.');beep(660,120);laserPane()}
+ chr.addEventListener('characteristicvaluechanged',onData);await chr.startNotifications();listening()}
+function listening(){retry=0;lstat('on','Laser on');logRaw('[step] listening. Shoot now.');beep(660,120);laserPane()}
 function onDrop(e){if(e&&e.message)logRaw('[error] '+errText(e));chr=null;if(!want){lstat('off','Laser off');return}lstat('wait','Reconnecting…');
  const d=Math.min(1000*2**retry,8000);retry++;rT=setTimeout(()=>link().catch(x=>onDrop(x)),d)}
-function disconnect(){want=false;clearTimeout(rT);try{if(dev&&dev.gatt)dev.gatt.disconnect()}catch(e){}dev=null;chr=null;lstat('off','Laser off');laserPane()}
+function disconnect(){want=false;clearTimeout(rT);
+ if(native){nativeAttempt++;nativeBusy=true;buf='';native.laser.stop().catch(e=>logRaw('[error] '+errText(e))).finally(()=>{nativeBusy=false;laserPane()})}
+ else try{if(dev&&dev.gatt)dev.gatt.disconnect()}catch(e){}
+ dev=null;chr=null;lstat('off','Laser off');laserPane()}
 function fake(code){if(code==='RT'){onLine('RT:'+(40+Math.random()*200).toFixed(1)+':in');return}onLine(code+':'+(12+Math.random()*180).toFixed(1)+':in')}
 addEventListener('error',e=>logRaw('[page error] '+e.message));
 addEventListener('unhandledrejection',e=>logRaw('[page error] '+(e.reason&&e.reason.message||e.reason)));
 
 // ===================== start =====================
-let offlineReady=false;
+let offlineReady=!!native;
 applyTheme();renderDock();render();requestAnimationFrame(fit);
 addEventListener('resize',()=>{applyV();if(mode==='sheet')fitSheet()});
 try{matchMedia('(prefers-color-scheme:dark)').addEventListener('change',()=>{applyTheme();render()})}catch(e){}
 document.addEventListener('gesturestart',e=>e.preventDefault());
-try{if('serviceWorker'in navigator&&(location.protocol==='https:'||location.hostname==='localhost')&&!window.claude&&window.top===window.self)navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).then(()=>{offlineReady=true;renderTop()}).catch(()=>{})}catch(e){}
+try{if(!native&&'serviceWorker'in navigator&&(location.protocol==='https:'||(location.protocol==='http:'&&location.hostname==='localhost'))&&!window.claude&&window.top===window.self)navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).then(()=>{offlineReady=true;renderTop()}).catch(()=>{})}catch(e){}
 window.__lps={get S(){return S},store,onLine,takeShot,bom,sheetSVG,sheetDXF,render,layout,setMode,get view(){return view}};
 })();
 </script>

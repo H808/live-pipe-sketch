@@ -1,0 +1,77 @@
+name: Build unsigned iOS app
+
+on:
+  push:
+    branches: [ios-app]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: app
+        shell: bash
+    env:
+      CAP_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      - name: Check build tools
+        run: |
+          node --version
+          npm --version
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          xcodebuild -version | grep -E '^Xcode 27[.]'
+      - name: Build and test offline files
+        run: |
+          npm ci --include=dev
+          bash ../v2/build.sh
+          git diff --exit-code -- ../v2/index.html
+          npm run build
+          npm test
+      - name: Generate iOS project
+        run: |
+          npx cap add ios
+          npx cap sync ios
+          bash scripts/patch-ios.sh
+          plutil -lint ios/App/App/Info.plist ios/App/App/PrivacyInfo.xcprivacy
+          cat ios/App/CapApp-SPM/Package.swift
+      - name: Build Release for iPhone and iPad
+        run: |
+          xcodebuild -project ios/App/App.xcodeproj -scheme App \
+            -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath "$PWD/build/DerivedData" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+      - name: Check and package unsigned app
+        run: |
+          cd build
+          mkdir Payload
+          ditto DerivedData/Build/Products/Release-iphoneos/App.app Payload/App.app
+          find Payload -print | sort
+          bundle=Payload/App.app
+          plutil -p "$bundle/Info.plist"
+          test -x "$bundle/App"
+          test -s "$bundle/PrivacyInfo.xcprivacy"
+          test -s "$bundle/Assets.car"
+          test ! -e "$bundle/_CodeSignature"
+          test ! -e "$bundle/embedded.mobileprovision"
+          cmp ../www/index.html "$bundle/public/index.html"
+          cmp ../www/native.js "$bundle/public/native.js"
+          zip -qry PipeSketch-unsigned.ipa Payload
+          unzip -tq PipeSketch-unsigned.ipa
+      - uses: actions/upload-artifact@v7
+        with:
+          name: PipeSketch-unsigned
+          path: app/build/PipeSketch-unsigned.ipa
+          if-no-files-found: error
+          compression-level: 0
