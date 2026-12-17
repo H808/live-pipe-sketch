@@ -63,12 +63,12 @@ function shell(useNative = true) {
   return { context, calls, listeners, shots, elements, messages };
 }
 
-test('L7 notifications feed the log and shot tray, reconnect and stop', async () => {
+test('native picker filters by L7 name prefix alone, then listens, reconnects and stops', async () => {
   const { context, calls, listeners, shots, elements } = shell();
   await context.connect(false);
   assert.equal(elements.ls.textContent, 'Laser on');
   assert.deepEqual(calls.map(c => c.method), ['initialize', 'requestDevice', 'connect', 'startNotifications']);
-  assert.deepEqual(structuredClone(calls[1].options), { namePrefix: 'L7', services: [service] });
+  assert.deepEqual(structuredClone(calls[1].options), { namePrefix: 'L7' });
   assert.equal(calls[3].options.service, service);
   assert.equal(calls[3].options.characteristic, channel);
   const notify = listeners['notification|test|' + service + '|' + channel];

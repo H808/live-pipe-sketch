@@ -28,7 +28,7 @@ async function start({ device, onPicked, onChunk, onDisconnect }) {
     if (!device) {
       await BleClient.initialize();
       if (active !== session) return;
-      device = await BleClient.requestDevice({ namePrefix: 'L7', services: [service] });
+      device = await BleClient.requestDevice({ namePrefix: 'L7' });
       if (active !== session) return;
       onPicked(device);
     }
