@@ -1,5 +1,5 @@
 // Live pipe sketch: offline copy of the app files.
-const CACHE='lps-v2.0';
+const CACHE='lps-v2.1';
 const FILES=['./','index.html','manifest.webmanifest','icon.svg','icon-180.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k.startsWith('lps-')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});

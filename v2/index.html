@@ -238,7 +238,7 @@ body.sheet #dock,body.sheet #tray,body.sheet #insp,body.sheet #tip,body.sheet #n
 <div id="printbox"></div>
 <script>
 (()=>{'use strict';
-const VERSION='2.0';
+const VERSION='2.1';
 // ===================== helpers =====================
 const $=i=>document.getElementById(i);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -539,13 +539,29 @@ function outline(pts,w,tf,sc){ // pressure pen stroke as a filled shape
   const h=Math.max(.5,w*(.35+1.1*(pts[i][2]??.5)))*sc/2;L.push([p[0]-dy*h,p[1]+dx*h]);R.push([p[0]+dy*h,p[1]-dx*h])}
  return L.concat(R.reverse())}
 
+// A pipe that passes behind another pipe gets a break. ISO 6412-1 asks for a gap of 5 line widths or more.
+const DEP={N:-1,S:1,E:1,W:-1,U:1,D:-1}; // how much each direction comes toward the viewer
+function depths(){const D={[S.nodes[0]]:0};let todo=[...S.legs],guard=0;
+ while(todo.length&&guard++<500){const rest=[];for(const g of todo){if(D[g.a]!=null)D[g.b]=D[g.a]+DEP[g.dir]*disp(g.len);else rest.push(g)}if(rest.length===todo.length)break;todo=rest}return D}
+function crossGaps(P,half){const D=depths(),out={},L=S.legs.filter(g=>P[g.a]&&P[g.b]&&D[g.a]!=null&&D[g.b]!=null);
+ for(let i=0;i<L.length;i++)for(let j=i+1;j<L.length;j++){const g=L[i],h=L[j];if(g.a===h.a||g.a===h.b||g.b===h.a||g.b===h.b)continue;
+  const a=P[g.a],b=P[g.b],c=P[h.a],d=P[h.b],rx=b[0]-a[0],ry=b[1]-a[1],sx=d[0]-c[0],sy=d[1]-c[1],den=rx*sy-ry*sx;if(Math.abs(den)<1e-6)continue;
+  const t=((c[0]-a[0])*sy-(c[1]-a[1])*sx)/den,s=((c[0]-a[0])*ry-(c[1]-a[1])*rx)/den;if(t<.02||t>.98||s<.02||s>.98)continue;
+  const dg=D[g.a]+t*(D[g.b]-D[g.a]),dh=D[h.a]+s*(D[h.b]-D[h.a]);if(Math.abs(dg-dh)<1e-6)continue;
+  const back=dg<dh?[g.id,t,Math.hypot(rx,ry)]:[h.id,s,Math.hypot(sx,sy)];(out[back[0]]=out[back[0]]||[]).push([back[1]-half/back[2],back[1]+half/back[2]])}
+ return out}
 function drawModel(G,P,st){
+ const GAPS=crossGaps(P,st.lw*3);
  const NK={};for(const n of S.nodes)NK[n]=nodeKind(n);
  const rad=(n,L)=>{const t=(S.ninfo[n]||{}).t;return Math.min(t==='sr'?st.er*.6:st.er,L/3)};
  G.layer='PIPE';
  for(const g of S.legs){const a=P[g.a],b=P[g.b];if(!a||!b)continue;const u=DIRS[g.dir],L=dist(a,b);
   const a2=NK[g.a].kind==='elbow'?add(a,u,rad(g.a,L)):a,b2=NK[g.b].kind==='elbow'?add(b,u,-rad(g.b,L)):b;
-  G.line(a2,b2,st.lw,g.len==null?st.acc:st.ink,g.len==null?'8 7':null)}
+  const col=g.len==null?st.acc:st.ink,dash=g.len==null?'8 7':null,gs=(GAPS[g.id]||[]).sort((x,y)=>x[0]-y[0]);
+  if(!gs.length||L<1)G.line(a2,b2,st.lw,col,dash);
+  else{const t1=1-dist(b,b2)/L,pt=t=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];let cur=dist(a,a2)/L;
+   for(const[x,y]of gs){if(x>cur)G.line(pt(cur),pt(Math.min(x,t1)),st.lw,col,dash);cur=Math.max(cur,y)}
+   if(cur<t1)G.line(pt(cur),pt(t1),st.lw,col,dash)}}
  for(const n of S.nodes){const p=P[n];if(!p)continue;const{kind,L}=NK[n];const t=(S.ninfo[n]||{}).t;const dot=st.lw*.95;
   if(kind==='elbow'){const q=L.map(x=>add(p,DIRS[x.d],rad(n,dist(p,P[x.o]||p))));
    if(t==='miter'){G.line(q[0],p,st.lw,st.ink);G.line(p,q[1],st.lw,st.ink)}else G.curve(q[0],p,q[1],st.lw,st.ink);
@@ -597,7 +613,7 @@ function drawNorth(G,c,r,ink,font,paper){const v=DIRS[northAxis()];G.circle(c,r,
 const SH={W:1650,H:1275,M:36,RW:480};
 const SFONT="'Avenir Next Condensed','Arial Narrow','Helvetica Neue',Arial,sans-serif";
 function sheetBuild(G){const{W,H,M,RW}=SH,K='#111111',PAPER='#FFFFFF';
- const st={ink:K,paper:PAPER,acc:K,mute:'#333333',lw:3.2,fs:16,k:Math.max(12,store.set.sym*1.5),weld:store.set.weld,labels:store.set.dims?'none':'inline',er:10,sc:1,startMark:false,font:SFONT,sheet:true};
+ const st={ink:K,paper:PAPER,acc:K,mute:'#333333',lw:3.2,fs:18,k:Math.max(12,store.set.sym*1.5),weld:store.set.weld,labels:store.set.dims?'none':'inline',er:10,sc:1,startMark:false,font:SFONT,sheet:true};
  const P0=layout(),ids=Object.keys(P0);let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;
  const ext=p=>{x0=Math.min(x0,p[0]);x1=Math.max(x1,p[0]);y0=Math.min(y0,p[1]);y1=Math.max(y1,p[1])};
  ids.forEach(i=>ext(P0[i]));S.notes.forEach(t=>{ext([t.x,t.y]);ext([t.x+t.text.length*9,t.y])});S.ink.forEach(s=>s.pts.forEach(ext));
@@ -621,7 +637,7 @@ function sheetBuild(G){const{W,H,M,RW}=SH,K='#111111',PAPER='#FFFFFF';
  const tEnd=y+Math.max(1,Math.min(B.length,maxRows))*rh;for(let i=1;i<4;i++)G.line([cols[i],M+38],[cols[i],tEnd],.8,K);
  // notes
  const ny=H-M-TB-NB;G.line([rx,ny],[W-M,ny],1.5,K);T([rx+10,ny+18],'Notes',14,{weight:700});
- const notes=['1. FIELD SKETCH. NOT TO SCALE.','2. DIMENSIONS ARE FIELD MEASURED, IN FEET AND INCHES.','3. VERIFY ALL DIMENSIONS BEFORE FABRICATION.'];
+ const notes=['1. FIELD SKETCH. NOT TO SCALE. NOT FOR CONSTRUCTION.','2. DIMENSIONS ARE FIELD MEASURED, IN FEET AND INCHES.','3. VERIFY ALL DIMENSIONS BEFORE FABRICATION.'];
  String(S.title.notes||'').split(/\n+/).map(s=>s.trim()).filter(Boolean).slice(0,3).forEach((s,i)=>notes.push((i+4)+'. '+s.slice(0,58)));
  notes.forEach((s,i)=>T([rx+10,ny+42+i*19],s,14));
  // title block

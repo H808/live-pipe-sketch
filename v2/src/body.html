@@ -1,0 +1,65 @@
+<body>
+<div id="app">
+ <div id="stage">
+  <svg id="cv" aria-label="Sketch area">
+   <defs><pattern id="iso" patternUnits="userSpaceOnUse" width="41.57" height="24"><path id="isop" d="M0 0L41.57 24M0 24L41.57 0M0 0V24M20.785 0V24" stroke="#E3E8EF" stroke-width="1" fill="none"/></pattern></defs>
+   <rect id="gridr" x="-50000" y="-50000" width="100000" height="100000" fill="url(#iso)"/>
+   <g id="world"></g>
+   <g id="over"></g>
+   <path id="ink" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" opacity=".7"/>
+  </svg>
+  <div id="sheetw" hidden><div id="sheetbox"></div></div>
+ </div>
+ <div id="tl" class="card">
+  <button id="laser" data-s="off" aria-label="Laser connection"><i></i><span id="ls">Laser off</span></button>
+  <span class="sep"></span>
+  <button id="nameb" aria-label="Sketch name. Open the list of sketches."></button>
+ </div>
+ <div id="tr" class="card">
+  <button id="undo" class="ib" aria-label="Undo"></button>
+  <button id="redo" class="ib" aria-label="Redo"></button>
+  <span class="sep"></span>
+  <div class="seg" id="mode" role="group" aria-label="View"><button data-m="draw" class="on">Draw</button><button data-m="sheet">Sheet</button></div>
+  <button id="partsb" class="tb" aria-label="Parts list"></button>
+  <button id="expb" class="tb dark" aria-label="Export"></button>
+  <button id="moreb" class="ib" aria-label="More"></button>
+ </div>
+ <nav id="dock" class="card" aria-label="Tools"></nav>
+ <div id="insp" class="card" hidden></div>
+ <div id="tray" class="card" aria-label="Shots that wait for a pipe">
+  <div id="tlab"><span>Shots waiting</span><span id="tsub"></span></div>
+  <div id="chips"></div>
+  <span id="live"></span>
+  <span class="sep" style="height:32px"></span>
+  <button id="typeb" class="tb" aria-label="Type a length"></button>
+ </div>
+ <div id="zoom" class="card">
+  <button id="northb" class="ib" aria-label="North arrow and compass"></button>
+  <button id="zin" class="ib" aria-label="Zoom in"></button>
+  <button id="zout" class="ib" aria-label="Zoom out"></button>
+  <button id="fitb" class="ib" aria-label="Fit the sketch to the screen"></button>
+ </div>
+ <div id="stat"></div>
+ <div id="tip"></div>
+ <div id="toast" class="card"><span id="tt"></span><button id="tu">Undo</button></div>
+ <aside id="drawer" class="card" hidden>
+  <div id="dhead"><div id="dtabs"></div><button id="dclose" class="ib" aria-label="Close"></button></div>
+  <div id="pane"></div>
+ </aside>
+ <div id="menu" class="card" hidden></div>
+ <div id="pal" class="card" hidden></div>
+ <div id="npop" class="card" hidden></div>
+</div>
+<div id="padw" class="ovl"><div id="pad" role="dialog" aria-label="Type a length">
+ <div id="pt"></div>
+ <div id="pd"></div>
+ <div id="pk"></div>
+ <div class="ft"><button id="pc" class="ob">Cancel</button><button id="po" class="ob go">OK</button></div>
+ <div id="ph">138 = 138 in. 11'6 = 11 ft 6 in.</div>
+</div></div>
+<div id="ask" class="ovl"><div id="askb" role="dialog"><p id="aq"></p><div id="aqc"></div><input id="ai" autocomplete="off" autocapitalize="characters"><div class="ft"><button id="an" class="ob">Cancel</button><button id="ay" class="ob go">OK</button></div></div></div>
+<div id="light" class="ovl"><img id="limg" alt="Photo"><div class="btns"><button id="ldel" class="ob bad">Delete photo</button><button id="lclose" class="ob">Close</button></div></div>
+<input type="file" id="fcam" accept="image/*" capture="environment" hidden>
+<input type="file" id="flib" accept="image/*" multiple hidden>
+<input type="file" id="fopen" accept=".json,application/json" hidden>
+<div id="printbox"></div>
